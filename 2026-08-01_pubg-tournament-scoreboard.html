@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PUBG Tournament Scoreboard</title>
+<style>
+  :root{
+    --bg:#0f1115;
+    --panel:#171a21;
+    --line:#2a2f3a;
+    --text:#e8eaed;
+    --muted:#9aa3af;
+    --accent:#f2c14e;
+    --accent2:#4ea1f2;
+    --gold:#f2c14e;
+    --header:#1e222b;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Segoe UI',Tahoma,Arial,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    padding:24px;
+  }
+  h1{font-size:22px;margin:0 0 4px 0;letter-spacing:1px;}
+  h2{font-size:16px;margin:28px 0 10px 0;color:var(--accent2);}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:18px;}
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:14px 18px;
+    margin-bottom:16px;
+    display:flex;
+    gap:24px;
+    flex-wrap:wrap;
+    align-items:flex-start;
+  }
+  .field{display:flex;flex-direction:column;}
+  .field label{font-size:12px;color:var(--muted);margin-bottom:4px;}
+  input[type=number]{
+    padding:5px 7px;
+    background:#0f1115;
+    border:1px solid var(--line);
+    border-radius:6px;
+    color:var(--text);
+    font-size:13px;
+  }
+  button{
+    background:var(--accent2);
+    color:#0f1115;
+    border:none;
+    border-radius:6px;
+    padding:7px 13px;
+    font-size:13px;
+    font-weight:600;
+    cursor:pointer;
+  }
+  button.secondary{background:#3a4150;color:var(--text);}
+  button.danger{background:#c0453d;color:#fff;}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--text);}
+  .actions{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap;align-self:center;}
+  .points-grid{
+    display:grid;
+    grid-template-columns:repeat(8, 56px);
+    gap:6px;
+  }
+  .points-grid .cell{display:flex;flex-direction:column;align-items:center;}
+  .points-grid .cell label{font-size:10px;color:var(--muted);margin-bottom:2px;}
+  .points-grid input{width:48px;text-align:center;padding:4px;}
+
+  .week-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;align-items:center;}
+  .week-tab{
+    padding:7px 14px;
+    border-radius:6px;
+    background:#1c2029;
+    border:1px solid var(--line);
+    color:var(--muted);
+    cursor:pointer;
+    font-size:13px;
+  }
+  .week-tab.active{
+    background:var(--accent2);
+    color:#0f1115;
+    font-weight:700;
+    border-color:var(--accent2);
+  }
+
+  table{border-collapse:collapse;width:100%;background:var(--panel);border-radius:10px;overflow:hidden;}
+  th,td{border:1px solid var(--line);text-align:center;padding:6px 4px;font-size:13px;}
+  thead th{background:var(--header);font-weight:600;}
+  th.match-head{background:#232936;}
+  td.team-cell{font-weight:700;background:#1c2029;font-size:15px;cursor:pointer;}
+  td.player-cell{text-align:left;padding-left:10px;background:#151820;}
+  td.player-cell input{background:transparent;border:none;color:var(--text);font-size:13px;width:100%;}
+  input.placement{width:40px;padding:4px;background:#0f1115;border:1px solid var(--line);border-radius:4px;color:var(--text);text-align:center;}
+  input.kill{width:40px;padding:4px;background:#0f1115;border:1px solid var(--line);border-radius:4px;color:var(--text);text-align:center;}
+  td.score-cell{font-weight:700;font-size:16px;color:var(--accent);background:#1c2029;}
+  td.player-score{color:var(--accent2);font-weight:600;}
+  .row-tools{display:flex;gap:4px;justify-content:center;}
+  .row-tools button{padding:3px 6px;font-size:11px;}
+
+  .standing-row-1{background:rgba(242,193,78,0.12);}
+  .standing-row-1 td:first-child{color:var(--gold);font-weight:800;}
+  .rank-badge{font-weight:800;}
+
+  .foot{margin-top:16px;color:var(--muted);font-size:12px;}
+  .save-status{color:#6bc26b;font-size:12px;}
+</style>
+</head>
+<body>
+
+  <h1>🏆 PUBG TOURNAMENT SCOREBOARD</h1>
+  <div class="sub">ระบบคะแนนแบบ Placement (มาตรฐาน PMGC) + Kill Point — รองรับหลาย Week พร้อม Overall Standing</div>
+
+  <div class="panel">
+    <div class="field">
+      <label>คะแนนต่อ 1 KILL</label>
+      <input type="number" id="killPoint" min="0" style="width:70px;">
+    </div>
+    <div>
+      <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:6px;">คะแนนตาม Placement (อันดับที่จบแมตช์)</label>
+      <div class="points-grid" id="pointsGrid"></div>
+    </div>
+    <div class="actions">
+      <button class="ghost" onclick="resetPlacementPoints()">รีเซ็ตเป็นมาตรฐาน PMGC</button>
+      <button class="secondary" onclick="addTeam()">+ เพิ่มทีม</button>
+      <button onclick="saveData()">💾 บันทึก</button>
+      <button class="danger" onclick="resetData()">ล้างข้อมูลทั้งหมด</button>
+    </div>
+  </div>
+
+  <div class="week-tabs" id="weekTabs"></div>
+
+  <div style="overflow-x:auto;">
+    <table id="scoreTable">
+      <thead>
+        <tr>
+          <th rowspan="3">TEAM</th>
+          <th rowspan="3">PLAYER</th>
+          <th colspan="10" class="match-head" id="weekHeadLabel">WEEK 1</th>
+          <th rowspan="3">SCORE</th>
+          <th rowspan="3"></th>
+        </tr>
+        <tr>
+          <th colspan="2">Match 1</th><th colspan="2">Match 2</th><th colspan="2">Match 3</th><th colspan="2">Match 4</th><th colspan="2">Match 5</th>
+        </tr>
+        <tr>
+          <th>PLACE</th><th>KILL</th><th>PLACE</th><th>KILL</th><th>PLACE</th><th>KILL</th><th>PLACE</th><th>KILL</th><th>PLACE</th><th>KILL</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+
+  <h2>📊 Overall Standing (รวมทุก Week)</h2>
+  <div style="overflow-x:auto;">
+    <table id="standingTable">
+      <thead>
+        <tr><th>RANK</th><th>TEAM</th><th>TOTAL KILLS</th><th>CHICKEN DINNER (#1)</th><th>TOTAL SCORE</th></tr>
+      </thead>
+      <tbody id="standingBody"></tbody>
+    </table>
+  </div>
+
+  <div class="foot">
+    <span id="saveStatus" class="save-status"></span><br>
+    ทำโดย: Panuvut Sornbutdee | บันทึกอัตโนมัติในเบราว์เซอร์ (localStorage) — ข้อมูลจะหายถ้าล้างแคชเบราว์เซอร์
+  </div>
+
+<script>
+const STORAGE_KEY = 'pubg_scoreboard_v2';
+const MATCHES_PER_WEEK = 5;
+
+const PMGC_STANDARD = {1:10,2:6,3:5,4:4,5:3,6:2,7:1,8:1,9:0,10:0,11:0,12:0,13:0,14:0,15:0,16:0};
+
+function emptyWeekMatches(){
+  return Array.from({length:MATCHES_PER_WEEK}, () => ({placement:null, kill:0}));
+}
+
+function newPlayer(name){
+  return { name, weeks: [ emptyWeekMatches() ] };
+}
+
+let data = {
+  killPoint: 1,
+  placementPoints: {...PMGC_STANDARD},
+  weekCount: 1,
+  currentWeek: 0,
+  teams: [
+    { name:'A', players:[ newPlayer('Yamishiro'), newPlayer('RTMellowYellow') ] },
+    { name:'B', players:[ newPlayer('Soup14970'), newPlayer('Takli-Killer') ] },
+    { name:'C', players:[ newPlayer('Natta_Earths') ] },
+    { name:'D', players:[ newPlayer('NeipectZ') ] }
+  ]
+};
+
+function loadData(){
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if(saved){
+    try{
+      const parsed = JSON.parse(saved);
+      if(parsed && parsed.teams) data = parsed;
+    }catch(e){ console.warn('Could not parse saved data', e); }
+  }
+}
+
+function saveData(){
+  data.killPoint = Number(document.getElementById('killPoint').value) || 0;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  const status = document.getElementById('saveStatus');
+  status.textContent = '✓ บันทึกแล้ว ' + new Date().toLocaleTimeString('th-TH');
+  setTimeout(()=> status.textContent = '', 2500);
+}
+
+function resetData(){
+  if(!confirm('ล้างข้อมูลทั้งหมด (ทีม/ผู้เล่น/คะแนน/สัปดาห์) ใช่หรือไม่?')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  location.reload();
+}
+
+function resetPlacementPoints(){
+  data.placementPoints = {...PMGC_STANDARD};
+  render();
+  saveData();
+}
+
+function matchScore(match){
+  const placePts = data.placementPoints[match.placement] || 0;
+  const killPts = (Number(match.kill)||0) * data.killPoint;
+  return placePts + killPts;
+}
+
+function playerWeekScore(player, weekIdx){
+  const wk = player.weeks[weekIdx];
+  if(!wk) return 0;
+  return wk.reduce((s,m)=> s + matchScore(m), 0);
+}
+
+function playerOverallScore(player){
+  return player.weeks.reduce((s,_,i)=> s + playerWeekScore(player,i), 0);
+}
+
+function playerOverallKills(player){
+  return player.weeks.reduce((s,wk)=> s + wk.reduce((ss,m)=> ss + (Number(m.kill)||0), 0), 0);
+}
+
+function playerOverallChickens(player){
+  return player.weeks.reduce((s,wk)=> s + wk.filter(m=> Number(m.placement)===1).length, 0);
+}
+
+function teamWeekScore(team, weekIdx){
+  return team.players.reduce((s,p)=> s + playerWeekScore(p, weekIdx), 0);
+}
+
+function teamOverallScore(team){
+  return team.players.reduce((s,p)=> s + playerOverallScore(p), 0);
+}
+
+function teamOverallKills(team){
+  return team.players.reduce((s,p)=> s + playerOverallKills(p), 0);
+}
+
+function teamOverallChickens(team){
+  return team.players.reduce((s,p)=> s + playerOverallChickens(p), 0);
+}
+
+function addWeek(){
+  data.weekCount += 1;
+  data.teams.forEach(team=>{
+    team.players.forEach(p=> p.weeks.push(emptyWeekMatches()));
+  });
+  data.currentWeek = data.weekCount - 1;
+  render();
+  saveData();
+}
+
+function switchWeek(idx){
+  data.currentWeek = idx;
+  render();
+}
+
+function addTeam(){
+  const nextLetter = String.fromCharCode(65 + data.teams.length);
+  const player = newPlayer('New Player');
+  for(let i=1;i<data.weekCount;i++) player.weeks.push(emptyWeekMatches());
+  data.teams.push({ name: nextLetter, players:[player] });
+  render();
+  saveData();
+}
+
+function addPlayer(teamIdx){
+  const player = newPlayer('New Player');
+  for(let i=1;i<data.weekCount;i++) player.weeks.push(emptyWeekMatches());
+  data.teams[teamIdx].players.push(player);
+  render();
+  saveData();
+}
+
+function removePlayer(teamIdx, playerIdx){
+  data.teams[teamIdx].players.splice(playerIdx,1);
+  if(data.teams[teamIdx].players.length === 0) data.teams.splice(teamIdx,1);
+  render();
+  saveData();
+}
+
+function removeTeam(teamIdx){
+  if(!confirm('ลบทีมนี้ทั้งหมดใช่หรือไม่?')) return;
+  data.teams.splice(teamIdx,1);
+  render();
+  saveData();
+}
+
+function renderPointsGrid(){
+  const grid = document.getElementById('pointsGrid');
+  grid.innerHTML = '';
+  for(let place=1; place<=16; place++){
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    const label = document.createElement('label');
+    label.textContent = '#' + place;
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '0';
+    input.value = data.placementPoints[place] ?? 0;
+    input.oninput = (e)=>{ data.placementPoints[place] = Number(e.target.value)||0; updateScores(); };
+    input.onblur = saveData;
+    cell.appendChild(label);
+    cell.appendChild(input);
+    grid.appendChild(cell);
+  }
+}
+
+function renderWeekTabs(){
+  const tabs = document.getElementById('weekTabs');
+  tabs.innerHTML = '';
+  for(let i=0; i<data.weekCount; i++){
+    const tab = document.createElement('div');
+    tab.className = 'week-tab' + (i===data.currentWeek ? ' active' : '');
+    tab.textContent = 'WEEK ' + (i+1);
+    tab.onclick = ()=> switchWeek(i);
+    tabs.appendChild(tab);
+  }
+  const addBtn = document.createElement('button');
+  addBtn.className = 'secondary';
+  addBtn.textContent = '+ Week';
+  addBtn.onclick = addWeek;
+  tabs.appendChild(addBtn);
+
+  document.getElementById('weekHeadLabel').textContent = 'WEEK ' + (data.currentWeek+1);
+}
+
+function render(){
+  document.getElementById('killPoint').value = data.killPoint;
+  renderPointsGrid();
+  renderWeekTabs();
+
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = '';
+
+  data.teams.forEach((team, tIdx)=>{
+    team.players.forEach((player, pIdx)=>{
+      const tr = document.createElement('tr');
+
+      if(pIdx === 0){
+        const teamTd = document.createElement('td');
+        teamTd.className = 'team-cell';
+        teamTd.rowSpan = team.players.length;
+        teamTd.textContent = team.name;
+        teamTd.title = 'ดับเบิลคลิกเพื่อลบทีมนี้';
+        teamTd.ondblclick = ()=> removeTeam(tIdx);
+        tr.appendChild(teamTd);
+      }
+
+      const playerTd = document.createElement('td');
+      playerTd.className = 'player-cell';
+      const nameInput = document.createElement('input');
+      nameInput.value = player.name;
+      nameInput.oninput = (e)=>{ player.name = e.target.value; };
+      nameInput.onblur = saveData;
+      playerTd.appendChild(nameInput);
+      tr.appendChild(playerTd);
+
+      const wk = player.weeks[data.currentWeek] || (player.weeks[data.currentWeek] = emptyWeekMatches());
+
+      wk.forEach((m)=>{
+        const placeTd = document.createElement('td');
+        const placeInput = document.createElement('input');
+        placeInput.type = 'number';
+        placeInput.min = '1'; placeInput.max = '16';
+        placeInput.className = 'placement';
+        placeInput.placeholder = '-';
+        placeInput.value = m.placement ?? '';
+        placeInput.oninput = (e)=>{ m.placement = e.target.value ? Number(e.target.value) : null; updateScores(); };
+        placeInput.onblur = saveData;
+        placeTd.appendChild(placeInput);
+        tr.appendChild(placeTd);
+
+        const killTd = document.createElement('td');
+        const killInput = document.createElement('input');
+        killInput.type = 'number'; killInput.min = '0';
+        killInput.className = 'kill';
+        killInput.value = m.kill;
+        killInput.oninput = (e)=>{ m.kill = Number(e.target.value)||0; updateScores(); };
+        killInput.onblur = saveData;
+        killTd.appendChild(killInput);
+        tr.appendChild(killTd);
+      });
+
+      const scoreTd = document.createElement('td');
+      scoreTd.className = 'player-score';
+      scoreTd.textContent = playerWeekScore(player, data.currentWeek);
+      tr.appendChild(scoreTd);
+
+      const toolsTd = document.createElement('td');
+      const toolsDiv = document.createElement('div');
+      toolsDiv.className = 'row-tools';
+      const addBtn = document.createElement('button');
+      addBtn.className = 'secondary'; addBtn.textContent = '+';
+      addBtn.title = 'เพิ่มผู้เล่นในทีมนี้';
+      addBtn.onclick = ()=> addPlayer(tIdx);
+      const delBtn = document.createElement('button');
+      delBtn.className = 'danger'; delBtn.textContent = '−';
+      delBtn.title = 'ลบผู้เล่นคนนี้';
+      delBtn.onclick = ()=> removePlayer(tIdx, pIdx);
+      toolsDiv.appendChild(addBtn); toolsDiv.appendChild(delBtn);
+      toolsTd.appendChild(toolsDiv);
+      tr.appendChild(toolsTd);
+
+      if(pIdx === 0){
+        const teamScoreTd = document.createElement('td');
+        teamScoreTd.className = 'score-cell team-score-cell';
+        teamScoreTd.rowSpan = team.players.length;
+        teamScoreTd.textContent = teamWeekScore(team, data.currentWeek);
+        tr.insertBefore(teamScoreTd, toolsTd);
+      }
+
+      tbody.appendChild(tr);
+    });
+  });
+
+  renderStandings();
+}
+
+function updateScores(){
+  document.querySelectorAll('.team-score-cell').forEach((cell, idx)=>{
+    cell.textContent = teamWeekScore(data.teams[idx], data.currentWeek);
+  });
+  const rows = document.querySelectorAll('#tableBody tr');
+  let flat = [];
+  data.teams.forEach(t => t.players.forEach(p => flat.push(p)));
+  rows.forEach((row, i)=>{
+    const scoreCell = row.querySelector('.player-score');
+    if(scoreCell) scoreCell.textContent = playerWeekScore(flat[i], data.currentWeek);
+  });
+  renderStandings();
+}
+
+function renderStandings(){
+  const body = document.getElementById('standingBody');
+  body.innerHTML = '';
+
+  const rows = data.teams.map(team => ({
+    team,
+    score: teamOverallScore(team),
+    kills: teamOverallKills(team),
+    chickens: teamOverallChickens(team)
+  })).sort((a,b)=> b.score - a.score);
+
+  rows.forEach((r, idx)=>{
+    const tr = document.createElement('tr');
+    if(idx===0) tr.className = 'standing-row-1';
+    tr.innerHTML = `
+      <td class="rank-badge">${idx+1}${idx===0 ? ' 🥇' : ''}</td>
+      <td style="font-weight:700;">${r.team.name}</td>
+      <td>${r.kills}</td>
+      <td>${r.chickens}</td>
+      <td style="font-weight:700;color:var(--accent);">${r.score}</td>
+    `;
+    body.appendChild(tr);
+  });
+}
+
+document.getElementById('killPoint').addEventListener('input', ()=>{ data.killPoint = Number(document.getElementById('killPoint').value)||0; updateScores(); });
+document.getElementById('killPoint').addEventListener('blur', saveData);
+
+loadData();
+render();
+</script>
+</body>
+</html>
