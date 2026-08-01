@@ -47,7 +47,7 @@
   }
   *{box-sizing:border-box;}
   body{margin:0;font-family:'Segoe UI',Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text);padding:24px;transition:background .2s, color .2s;}
-  h1{font-size:22px;margin:0 0 4px 0;letter-spacing:1px;display:flex;align-items:center;gap:14px;justify-content:space-between;}
+  h1{font-size:22px;margin:0 0 4px 0;letter-spacing:1px;display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap;}
   h2{font-size:16px;margin:28px 0 10px 0;color:var(--accent2);}
   .sub{color:var(--muted);font-size:13px;margin-bottom:18px;}
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
@@ -91,6 +91,7 @@
 
   .foot{margin-top:16px;color:var(--muted);font-size:12px;}
   .save-status{color:#3fa34d;font-size:12px;}
+  .sync-status{color:var(--muted);font-size:12px;}
   #importFileInput{display:none;}
 </style>
 </head>
@@ -98,9 +99,10 @@
 
   <h1>
     <span>🏆 PUBG TOURNAMENT SCOREBOARD</span>
+    <span class="sync-status" id="syncStatus">🔄 กำลังเชื่อมต่อ...</span>
     <button class="theme-toggle" id="themeToggleBtn" onclick="toggleTheme()">🌙 Dark</button>
   </h1>
-  <div class="sub">นับ 🐔 Chicken Dinner ต่อทีม และ Kill ต่อผู้เล่น — หลาย Week, หลายทัวร์นาเมนต์, Export/Import ได้</div>
+  <div class="sub">นับ 🐔 Chicken Dinner ต่อทีม และ Kill ต่อผู้เล่น — Sync แบบ real-time ผ่าน Firebase ทุกคนเห็นข้อมูลเดียวกัน</div>
 
   <div class="panel board-bar">
     <label>ทัวร์นาเมนต์:</label>
@@ -117,7 +119,7 @@
 
   <div class="panel">
     <button class="secondary" onclick="addTeam()">+ เพิ่มทีม</button>
-    <button onclick="saveData()">💾 บันทึก</button>
+    <button onclick="saveData()">💾 บันทึกทันที</button>
     <button class="danger" onclick="resetData()">ล้างข้อมูลทัวร์นาเมนต์นี้</button>
   </div>
 
@@ -140,20 +142,36 @@
 
   <div class="foot">
     <span id="saveStatus" class="save-status"></span><br>
-    ทำโดย: Panuvut Sornbutdee | ข้อมูลบันทึกในเบราว์เซอร์นี้แยกตามทัวร์นาเมนต์ — ใช้ Export/Import เพื่อสำรองหรือย้ายไปเครื่อง/เบราว์เซอร์อื่น
+    ทำโดย: Panuvut Sornbutdee | ข้อมูล sync แบบ real-time ผ่าน Firebase — ทุกคนที่เปิดหน้านี้เห็นข้อมูลชุดเดียวกัน
   </div>
 
-<script>
-const STORAGE_PREFIX = 'pubg_scoreboard_v4_';
-const BOARDS_KEY = STORAGE_PREFIX + 'boards';
-const ACTIVE_KEY = STORAGE_PREFIX + 'active';
-const THEME_KEY = STORAGE_PREFIX + 'theme';
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getFirestore, doc, getDoc, setDoc, deleteDoc, updateDoc,
+  onSnapshot, arrayUnion, arrayRemove
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCiCBR8GE0aWWI6p1MUZ-uJwcV6UgxcCV4",
+  authDomain: "pubg-scoreboard-455d8.firebaseapp.com",
+  projectId: "pubg-scoreboard-455d8",
+  storageBucket: "pubg-scoreboard-455d8.firebasestorage.app",
+  messagingSenderId: "999996506312",
+  appId: "1:999996506312:web:272e8a78ccecfdeb0f25fd"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const META_DOC = doc(db, 'meta', 'boardsList');
 const DEFAULT_MATCH_COUNT = 5;
 
-function boardDataKey(name){ return STORAGE_PREFIX + 'data_' + name; }
+function boardDoc(name){ return doc(db, 'boards', name); }
 
-function emptyKills(n){ return Array.from({length:n}, ()=> 0); }
-function emptyChickens(n){ return Array.from({length:n}, ()=> false); }
+// ---- Firestore-safe data helpers (no arrays-of-arrays) ----
+function emptyKills(n){ return { kills: Array.from({length:n}, ()=> 0) }; }
+function emptyChickens(n){ return { matches: Array.from({length:n}, ()=> false) }; }
 
 function newPlayer(name, matchCounts){
   return { name, weeks: matchCounts.map(c => emptyKills(c)) };
@@ -165,7 +183,6 @@ function newTeam(name, playerNames, matchCounts){
     players: playerNames.map(n => newPlayer(n, matchCounts))
   };
 }
-
 function defaultBoardData(){
   const mc = [DEFAULT_MATCH_COUNT];
   return {
@@ -184,65 +201,35 @@ function emptyBoardData(){
   return { weekCount:1, currentWeek:0, matchCounts:[DEFAULT_MATCH_COUNT], teams: [] };
 }
 
-let boards = [];
+let boards = ['Default'];
 let activeBoard = 'Default';
 let data = defaultBoardData();
+let unsubscribeBoard = null;
+let applyingRemote = false;
 
-function loadTheme(){
-  const saved = localStorage.getItem(THEME_KEY) || 'dark';
-  applyTheme(saved);
-}
+// ---------------- Theme (per-device, stays in localStorage) ----------------
+const THEME_KEY = 'pubg_scoreboard_theme';
+function loadTheme(){ applyTheme(localStorage.getItem(THEME_KEY) || 'dark'); }
 function applyTheme(theme){
   document.body.setAttribute('data-theme', theme);
-  const btn = document.getElementById('themeToggleBtn');
-  btn.textContent = theme === 'light' ? '☀️ Light' : '🌙 Dark';
+  document.getElementById('themeToggleBtn').textContent = theme === 'light' ? '☀️ Light' : '🌙 Dark';
 }
-function toggleTheme(){
+window.toggleTheme = function(){
   const current = document.body.getAttribute('data-theme') || 'dark';
   const next = current === 'light' ? 'dark' : 'light';
   applyTheme(next);
   localStorage.setItem(THEME_KEY, next);
-}
+};
 
-function loadBoards(){
-  const saved = localStorage.getItem(BOARDS_KEY);
-  if(saved){
-    try{ boards = JSON.parse(saved); }catch(e){ boards = ['Default']; }
-  } else {
-    boards = ['Default'];
-  }
-  const savedActive = localStorage.getItem(ACTIVE_KEY);
-  activeBoard = savedActive && boards.includes(savedActive) ? savedActive : boards[0];
-}
-
-function loadBoardData(name){
-  const saved = localStorage.getItem(boardDataKey(name));
-  if(saved){
-    try{ return JSON.parse(saved); }catch(e){ /* fall through */ }
-  }
-  return name === 'Default' ? defaultBoardData() : emptyBoardData();
-}
-
-function saveBoardsMeta(){
-  localStorage.setItem(BOARDS_KEY, JSON.stringify(boards));
-  localStorage.setItem(ACTIVE_KEY, activeBoard);
-}
-
-function saveData(){
-  localStorage.setItem(boardDataKey(activeBoard), JSON.stringify(data));
-  saveBoardsMeta();
+// ---------------- Sync status ----------------
+function setSyncStatus(text){ document.getElementById('syncStatus').textContent = text; }
+function flashSaved(){
   const status = document.getElementById('saveStatus');
   status.textContent = '✓ บันทึกแล้ว ' + new Date().toLocaleTimeString('th-TH');
   setTimeout(()=> status.textContent = '', 2500);
 }
 
-function resetData(){
-  if(!confirm('ล้างข้อมูลทั้งหมดของทัวร์นาเมนต์ "' + activeBoard + '" ใช่หรือไม่?')) return;
-  data = emptyBoardData();
-  render();
-  saveData();
-}
-
+// ---------------- Boards meta (synced, real-time) ----------------
 function renderBoardSelect(){
   const sel = document.getElementById('boardSelect');
   sel.innerHTML = '';
@@ -254,53 +241,85 @@ function renderBoardSelect(){
   });
 }
 
-function switchBoard(name){
-  saveData();
-  activeBoard = name;
-  data = loadBoardData(name);
-  saveBoardsMeta();
-  render();
+async function ensureMetaAndDefault(){
+  const metaSnap = await getDoc(META_DOC);
+  if(!metaSnap.exists()){
+    await setDoc(META_DOC, { names: ['Default'] });
+  }
+  const defaultSnap = await getDoc(boardDoc('Default'));
+  if(!defaultSnap.exists()){
+    await setDoc(boardDoc('Default'), defaultBoardData());
+  }
 }
 
-function newBoard(){
+function subscribeMeta(){
+  onSnapshot(META_DOC, (snap)=>{
+    if(snap.exists()){
+      boards = snap.data().names && snap.data().names.length ? snap.data().names : ['Default'];
+    } else {
+      boards = ['Default'];
+    }
+    if(!boards.includes(activeBoard)) activeBoard = boards[0];
+    renderBoardSelect();
+  });
+}
+
+function subscribeToBoard(name){
+  if(unsubscribeBoard) unsubscribeBoard();
+  setSyncStatus('🔄 กำลังเชื่อมต่อ...');
+  unsubscribeBoard = onSnapshot(boardDoc(name), (snap)=>{
+    if(snap.exists()){
+      data = snap.data();
+    } else {
+      data = emptyBoardData();
+    }
+    setSyncStatus(snap.metadata.hasPendingWrites ? '⏳ กำลังบันทึก...' : '🟢 sync แล้ว');
+    render();
+  }, (err)=>{
+    setSyncStatus('⚠️ เชื่อมต่อไม่ได้: ' + err.message);
+  });
+}
+
+window.switchBoard = function(name){
+  activeBoard = name;
+  subscribeToBoard(name);
+};
+
+window.newBoard = async function(){
   const name = prompt('ตั้งชื่อทัวร์นาเมนต์ใหม่:');
   if(!name) return;
   if(boards.includes(name)){ alert('มีชื่อนี้อยู่แล้ว'); return; }
-  saveData();
-  boards.push(name);
+  await setDoc(boardDoc(name), emptyBoardData());
+  await updateDoc(META_DOC, { names: arrayUnion(name) });
   activeBoard = name;
-  data = emptyBoardData();
-  saveBoardsMeta();
-  renderBoardSelect();
-  render();
-  saveData();
-}
+  subscribeToBoard(name);
+};
 
-function renameBoard(){
+window.renameBoard = async function(){
   const name = prompt('เปลี่ยนชื่อทัวร์นาเมนต์ "' + activeBoard + '" เป็น:', activeBoard);
   if(!name || name === activeBoard) return;
   if(boards.includes(name)){ alert('มีชื่อนี้อยู่แล้ว'); return; }
-  localStorage.removeItem(boardDataKey(activeBoard));
-  boards = boards.map(b => b === activeBoard ? name : b);
+  const currentData = data;
+  await setDoc(boardDoc(name), currentData);
+  await deleteDoc(boardDoc(activeBoard));
+  await updateDoc(META_DOC, { names: arrayUnion(name) });
+  await updateDoc(META_DOC, { names: arrayRemove(activeBoard) });
   activeBoard = name;
-  saveBoardsMeta();
-  renderBoardSelect();
-  saveData();
-}
+  subscribeToBoard(name);
+};
 
-function deleteBoard(){
+window.deleteBoard = async function(){
   if(boards.length <= 1){ alert('ต้องมีทัวร์นาเมนต์อย่างน้อย 1 อัน'); return; }
   if(!confirm('ลบทัวร์นาเมนต์ "' + activeBoard + '" ทั้งหมดใช่หรือไม่? ลบแล้วกู้คืนไม่ได้')) return;
-  localStorage.removeItem(boardDataKey(activeBoard));
-  boards = boards.filter(b => b !== activeBoard);
-  activeBoard = boards[0];
-  data = loadBoardData(activeBoard);
-  saveBoardsMeta();
-  renderBoardSelect();
-  render();
-}
+  const toDelete = activeBoard;
+  await deleteDoc(boardDoc(toDelete));
+  await updateDoc(META_DOC, { names: arrayRemove(toDelete) });
+  const remaining = boards.filter(b => b !== toDelete);
+  activeBoard = remaining[0] || 'Default';
+  subscribeToBoard(activeBoard);
+};
 
-function exportJSON(){
+window.exportJSON = function(){
   const payload = { board: activeBoard, data };
   const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
@@ -309,13 +328,13 @@ function exportJSON(){
   a.download = activeBoard.replace(/[^a-z0-9-_]/gi,'_') + '_scoreboard.json';
   a.click();
   URL.revokeObjectURL(url);
-}
+};
 
-function importJSON(event){
+window.importJSON = function(event){
   const file = event.target.files[0];
   if(!file) return;
   const reader = new FileReader();
-  reader.onload = (e)=>{
+  reader.onload = async (e)=>{
     try{
       const payload = JSON.parse(e.target.result);
       const importedData = payload.data || payload;
@@ -323,13 +342,10 @@ function importJSON(event){
       let finalName = importedName;
       let suffix = 1;
       while(boards.includes(finalName)){ finalName = importedName + '_' + (++suffix); }
-      boards.push(finalName);
+      await setDoc(boardDoc(finalName), importedData);
+      await updateDoc(META_DOC, { names: arrayUnion(finalName) });
       activeBoard = finalName;
-      data = importedData;
-      saveBoardsMeta();
-      renderBoardSelect();
-      render();
-      saveData();
+      subscribeToBoard(finalName);
       alert('นำเข้าเป็นทัวร์นาเมนต์ "' + finalName + '" สำเร็จ');
     }catch(err){
       alert('ไฟล์ไม่ถูกต้อง: ' + err.message);
@@ -337,18 +353,32 @@ function importJSON(event){
     event.target.value = '';
   };
   reader.readAsText(file);
-}
+};
 
+// ---------------- Save current board data to Firestore ----------------
+window.saveData = async function(){
+  try{
+    await setDoc(boardDoc(activeBoard), data);
+    flashSaved();
+  }catch(err){
+    alert('บันทึกไม่สำเร็จ: ' + err.message);
+  }
+};
+
+window.resetData = async function(){
+  if(!confirm('ล้างข้อมูลทั้งหมดของทัวร์นาเมนต์ "' + activeBoard + '" ใช่หรือไม่?')) return;
+  data = emptyBoardData();
+  await window.saveData();
+};
+
+// ---------------- Score calculations ----------------
 function playerWeekKills(player, weekIdx){
   const wk = player.weeks[weekIdx];
   if(!wk) return 0;
-  return wk.reduce((s,k)=> s + (Number(k)||0), 0);
+  return wk.kills.reduce((s,k)=> s + (Number(k)||0), 0);
 }
 function playerOverallKills(player){
   return player.weeks.reduce((s,_,i)=> s + playerWeekKills(player,i), 0);
-}
-function teamWeekKills(team, weekIdx){
-  return team.players.reduce((s,p)=> s + playerWeekKills(p, weekIdx), 0);
 }
 function teamOverallKills(team){
   return team.players.reduce((s,p)=> s + playerOverallKills(p), 0);
@@ -356,16 +386,16 @@ function teamOverallKills(team){
 function teamWeekChickens(team, weekIdx){
   const wk = team.chickenWeeks[weekIdx];
   if(!wk) return 0;
-  return wk.filter(Boolean).length;
+  return wk.matches.filter(Boolean).length;
 }
 function teamOverallChickens(team){
   return team.chickenWeeks.reduce((s,_,i)=> s + teamWeekChickens(team,i), 0);
 }
-
 function currentMatchCount(){
   return data.matchCounts[data.currentWeek] || DEFAULT_MATCH_COUNT;
 }
 
+// ---------------- Structural edits ----------------
 function addWeek(){
   const carryCount = data.matchCounts[data.matchCounts.length-1] || DEFAULT_MATCH_COUNT;
   data.matchCounts.push(carryCount);
@@ -376,7 +406,7 @@ function addWeek(){
   });
   data.currentWeek = data.weekCount - 1;
   render();
-  saveData();
+  window.saveData();
 }
 function switchWeek(idx){ data.currentWeek = idx; render(); }
 
@@ -384,11 +414,11 @@ function addMatch(){
   const wIdx = data.currentWeek;
   data.matchCounts[wIdx] = (data.matchCounts[wIdx]||DEFAULT_MATCH_COUNT) + 1;
   data.teams.forEach(team=>{
-    team.chickenWeeks[wIdx].push(false);
-    team.players.forEach(p=> p.weeks[wIdx].push(0));
+    team.chickenWeeks[wIdx].matches.push(false);
+    team.players.forEach(p=> p.weeks[wIdx].kills.push(0));
   });
   render();
-  saveData();
+  window.saveData();
 }
 function removeMatch(){
   const wIdx = data.currentWeek;
@@ -396,42 +426,40 @@ function removeMatch(){
   if(count <= 1) return;
   data.matchCounts[wIdx] = count - 1;
   data.teams.forEach(team=>{
-    team.chickenWeeks[wIdx].pop();
-    team.players.forEach(p=> p.weeks[wIdx].pop());
+    team.chickenWeeks[wIdx].matches.pop();
+    team.players.forEach(p=> p.weeks[wIdx].kills.pop());
   });
   render();
-  saveData();
+  window.saveData();
 }
 
-function addTeam(){
+window.addTeam = function(){
   const nextLetter = String.fromCharCode(65 + data.teams.length);
   const team = newTeam(nextLetter, ['New Player'], data.matchCounts);
   data.teams.push(team);
   render();
-  saveData();
-}
-
+  window.saveData();
+};
 function addPlayer(teamIdx){
   const player = newPlayer('New Player', data.matchCounts);
   data.teams[teamIdx].players.push(player);
   render();
-  saveData();
+  window.saveData();
 }
-
 function removePlayer(teamIdx, playerIdx){
   data.teams[teamIdx].players.splice(playerIdx,1);
   if(data.teams[teamIdx].players.length === 0) data.teams.splice(teamIdx,1);
   render();
-  saveData();
+  window.saveData();
 }
-
 function removeTeam(teamIdx){
   if(!confirm('ลบทีมนี้ทั้งหมดใช่หรือไม่?')) return;
   data.teams.splice(teamIdx,1);
   render();
-  saveData();
+  window.saveData();
 }
 
+// ---------------- Rendering ----------------
 function renderWeekTabs(){
   const tabs = document.getElementById('weekTabs');
   tabs.innerHTML = '';
@@ -466,7 +494,6 @@ function renderTableHead(){
   const count = currentMatchCount();
   const head = document.getElementById('tableHead');
   head.innerHTML = '';
-
   const row1 = document.createElement('tr');
   row1.innerHTML = `
     <th rowspan="2">TEAM</th>
@@ -479,7 +506,6 @@ function renderTableHead(){
     <th rowspan="2">ทีม</th>
   `;
   head.appendChild(row1);
-
   const row2 = document.createElement('tr');
   let cells = '';
   for(let m=1;m<=count;m++) cells += `<th>M${m}</th>`;
@@ -509,7 +535,7 @@ function render(){
         const teamInput = document.createElement('input');
         teamInput.value = team.name;
         teamInput.oninput = (e)=>{ team.name = e.target.value; };
-        teamInput.onblur = ()=>{ saveData(); renderStandings(); };
+        teamInput.onblur = ()=>{ window.saveData(); renderStandings(); };
         teamTd.appendChild(teamInput);
         tr.appendChild(teamTd);
       }
@@ -519,19 +545,19 @@ function render(){
       const nameInput = document.createElement('input');
       nameInput.value = player.name;
       nameInput.oninput = (e)=>{ player.name = e.target.value; };
-      nameInput.onblur = saveData;
+      nameInput.onblur = window.saveData;
       playerTd.appendChild(nameInput);
       tr.appendChild(playerTd);
 
       const killsWk = player.weeks[data.currentWeek];
-      killsWk.forEach((k, mIdx)=>{
+      killsWk.kills.forEach((k, mIdx)=>{
         const killTd = document.createElement('td');
         const killInput = document.createElement('input');
         killInput.type = 'number'; killInput.min = '0';
         killInput.className = 'kill';
         killInput.value = k;
-        killInput.oninput = (e)=>{ killsWk[mIdx] = Number(e.target.value)||0; updateScores(); };
-        killInput.onblur = saveData;
+        killInput.oninput = (e)=>{ killsWk.kills[mIdx] = Number(e.target.value)||0; updateScores(); };
+        killInput.onblur = window.saveData;
         killTd.appendChild(killInput);
         tr.appendChild(killTd);
       });
@@ -542,7 +568,7 @@ function render(){
       tr.appendChild(totalKillTd);
 
       if(pIdx === 0){
-        chickenWk.forEach((c, mIdx)=>{
+        chickenWk.matches.forEach((c, mIdx)=>{
           const chickenTd = document.createElement('td');
           chickenTd.className = 'chicken-cell';
           chickenTd.rowSpan = team.players.length;
@@ -550,7 +576,7 @@ function render(){
           chickenInput.type = 'checkbox';
           chickenInput.className = 'chicken';
           chickenInput.checked = !!c;
-          chickenInput.onchange = (e)=>{ chickenWk[mIdx] = e.target.checked; updateScores(); saveData(); };
+          chickenInput.onchange = (e)=>{ chickenWk.matches[mIdx] = e.target.checked; updateScores(); window.saveData(); };
           chickenTd.appendChild(chickenInput);
           tr.appendChild(chickenTd);
         });
@@ -562,7 +588,6 @@ function render(){
         tr.appendChild(totalChickenTd);
       }
 
-      // Player-level tools column (add/remove player)
       const playerToolsTd = document.createElement('td');
       const playerToolsDiv = document.createElement('div');
       playerToolsDiv.className = 'row-tools';
@@ -578,7 +603,6 @@ function render(){
       playerToolsTd.appendChild(playerToolsDiv);
       tr.appendChild(playerToolsTd);
 
-      // Team-level tools column (delete whole team), merged across team's rows
       if(pIdx === 0){
         const teamToolsTd = document.createElement('td');
         teamToolsTd.className = 'team-tools-cell';
@@ -614,7 +638,6 @@ function updateScores(){
 function renderStandings(){
   const body = document.getElementById('standingBody');
   body.innerHTML = '';
-
   const rows = data.teams.map(team => ({
     team,
     chickens: teamOverallChickens(team),
@@ -634,10 +657,13 @@ function renderStandings(){
   });
 }
 
-loadTheme();
-loadBoards();
-data = loadBoardData(activeBoard);
-render();
+// ---------------- Boot ----------------
+(async function boot(){
+  loadTheme();
+  await ensureMetaAndDefault();
+  subscribeMeta();
+  subscribeToBoard(activeBoard);
+})();
 </script>
 </body>
 </html>
