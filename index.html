@@ -15,56 +15,91 @@
     --accent2:#4ea1f2;
     --gold:#f2c14e;
     --header:#1e222b;
+    --kill-head-bg:#232936;
+    --chicken-head-bg:#2a2410;
+    --chicken-cell-bg:#1f1a0d;
+    --team-cell-bg:#1c2029;
+    --player-cell-bg:#151820;
+    --input-bg:#0f1115;
+    --input-border:#2a2f3a;
+    --tab-bg:#1c2029;
+    --secondary-bg:#3a4150;
+  }
+  [data-theme="light"]{
+    --bg:#f4f5f7;
+    --panel:#ffffff;
+    --line:#dde1e6;
+    --text:#1b1f27;
+    --muted:#6b7280;
+    --accent:#b8860b;
+    --accent2:#2563eb;
+    --gold:#b8860b;
+    --header:#eef1f5;
+    --kill-head-bg:#e3e8f0;
+    --chicken-head-bg:#fff3d6;
+    --chicken-cell-bg:#fffaf0;
+    --team-cell-bg:#eef1f5;
+    --player-cell-bg:#fafbfc;
+    --input-bg:#ffffff;
+    --input-border:#c9ced6;
+    --tab-bg:#eef1f5;
+    --secondary-bg:#e2e5ea;
   }
   *{box-sizing:border-box;}
-  body{margin:0;font-family:'Segoe UI',Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text);padding:24px;}
-  h1{font-size:22px;margin:0 0 4px 0;letter-spacing:1px;}
+  body{margin:0;font-family:'Segoe UI',Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text);padding:24px;transition:background .2s, color .2s;}
+  h1{font-size:22px;margin:0 0 4px 0;letter-spacing:1px;display:flex;align-items:center;gap:14px;justify-content:space-between;}
   h2{font-size:16px;margin:28px 0 10px 0;color:var(--accent2);}
   .sub{color:var(--muted);font-size:13px;margin-bottom:18px;}
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
-  select{background:#0f1115;border:1px solid var(--line);color:var(--text);border-radius:6px;padding:6px 8px;font-size:13px;}
+  select{background:var(--input-bg);border:1px solid var(--input-border);color:var(--text);border-radius:6px;padding:6px 8px;font-size:13px;}
   button{background:var(--accent2);color:#0f1115;border:none;border-radius:6px;padding:7px 13px;font-size:13px;font-weight:600;cursor:pointer;}
-  button.secondary{background:#3a4150;color:var(--text);}
+  [data-theme="light"] button{color:#ffffff;}
+  button.secondary{background:var(--secondary-bg);color:var(--text);}
   button.danger{background:#c0453d;color:#fff;}
   button.small{padding:4px 9px;font-size:12px;}
+  .theme-toggle{background:var(--secondary-bg);color:var(--text);border-radius:20px;padding:6px 14px;font-size:13px;}
   .actions{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap;}
   .board-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
   .board-bar label{font-size:12px;color:var(--muted);}
 
   .week-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;align-items:center;}
-  .week-tab{padding:7px 14px;border-radius:6px;background:#1c2029;border:1px solid var(--line);color:var(--muted);cursor:pointer;font-size:13px;}
-  .week-tab.active{background:var(--accent2);color:#0f1115;font-weight:700;border-color:var(--accent2);}
+  .week-tab{padding:7px 14px;border-radius:6px;background:var(--tab-bg);border:1px solid var(--line);color:var(--muted);cursor:pointer;font-size:13px;}
+  .week-tab.active{background:var(--accent2);color:#fff;font-weight:700;border-color:var(--accent2);}
   .match-count-ctrl{display:flex;align-items:center;gap:6px;margin-left:10px;font-size:12px;color:var(--muted);}
   .match-count-ctrl button{padding:3px 9px;font-size:13px;}
 
   table{border-collapse:collapse;width:100%;background:var(--panel);border-radius:10px;overflow:hidden;}
   th,td{border:1px solid var(--line);text-align:center;padding:6px 4px;font-size:13px;}
   thead th{background:var(--header);font-weight:600;}
-  th.kill-head{background:#232936;}
-  th.chicken-head{background:#2a2410;}
-  td.team-cell{font-weight:700;background:#1c2029;font-size:14px;}
+  th.kill-head{background:var(--kill-head-bg);}
+  th.chicken-head{background:var(--chicken-head-bg);}
+  td.team-cell{font-weight:700;background:var(--team-cell-bg);font-size:14px;}
   td.team-cell input{background:transparent;border:none;color:var(--text);font-weight:700;font-size:14px;text-align:center;width:100%;}
-  td.player-cell{text-align:left;padding-left:10px;background:#151820;}
+  td.player-cell{text-align:left;padding-left:10px;background:var(--player-cell-bg);}
   td.player-cell input{background:transparent;border:none;color:var(--text);font-size:13px;width:100%;}
-  input.kill{width:40px;padding:4px;background:#0f1115;border:1px solid var(--line);border-radius:4px;color:var(--text);text-align:center;}
+  input.kill{width:40px;padding:4px;background:var(--input-bg);border:1px solid var(--input-border);border-radius:4px;color:var(--text);text-align:center;}
   input.chicken{width:20px;height:20px;accent-color:var(--gold);cursor:pointer;}
-  td.chicken-cell{background:#1f1a0d;}
-  td.total-kill-cell{font-weight:700;color:var(--accent2);background:#1c2029;}
-  td.total-chicken-cell{font-weight:700;color:var(--gold);background:#1f1a0d;font-size:16px;}
+  td.chicken-cell{background:var(--chicken-cell-bg);}
+  td.total-kill-cell{font-weight:700;color:var(--accent2);background:var(--team-cell-bg);}
+  td.total-chicken-cell{font-weight:700;color:var(--gold);background:var(--chicken-cell-bg);font-size:16px;}
   .row-tools{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;}
   .row-tools button{padding:3px 6px;font-size:11px;}
+  td.team-tools-cell{background:var(--team-cell-bg);}
 
-  .standing-row-1{background:rgba(242,193,78,0.12);}
+  .standing-row-1{background:rgba(242,193,78,0.15);}
   .standing-row-1 td:first-child{color:var(--gold);font-weight:800;}
 
   .foot{margin-top:16px;color:var(--muted);font-size:12px;}
-  .save-status{color:#6bc26b;font-size:12px;}
+  .save-status{color:#3fa34d;font-size:12px;}
   #importFileInput{display:none;}
 </style>
 </head>
 <body>
 
-  <h1>🏆 PUBG TOURNAMENT SCOREBOARD</h1>
+  <h1>
+    <span>🏆 PUBG TOURNAMENT SCOREBOARD</span>
+    <button class="theme-toggle" id="themeToggleBtn" onclick="toggleTheme()">🌙 Dark</button>
+  </h1>
   <div class="sub">นับ 🐔 Chicken Dinner ต่อทีม และ Kill ต่อผู้เล่น — หลาย Week, หลายทัวร์นาเมนต์, Export/Import ได้</div>
 
   <div class="panel board-bar">
@@ -112,6 +147,7 @@
 const STORAGE_PREFIX = 'pubg_scoreboard_v4_';
 const BOARDS_KEY = STORAGE_PREFIX + 'boards';
 const ACTIVE_KEY = STORAGE_PREFIX + 'active';
+const THEME_KEY = STORAGE_PREFIX + 'theme';
 const DEFAULT_MATCH_COUNT = 5;
 
 function boardDataKey(name){ return STORAGE_PREFIX + 'data_' + name; }
@@ -151,6 +187,22 @@ function emptyBoardData(){
 let boards = [];
 let activeBoard = 'Default';
 let data = defaultBoardData();
+
+function loadTheme(){
+  const saved = localStorage.getItem(THEME_KEY) || 'dark';
+  applyTheme(saved);
+}
+function applyTheme(theme){
+  document.body.setAttribute('data-theme', theme);
+  const btn = document.getElementById('themeToggleBtn');
+  btn.textContent = theme === 'light' ? '☀️ Light' : '🌙 Dark';
+}
+function toggleTheme(){
+  const current = document.body.getAttribute('data-theme') || 'dark';
+  const next = current === 'light' ? 'dark' : 'light';
+  applyTheme(next);
+  localStorage.setItem(THEME_KEY, next);
+}
 
 function loadBoards(){
   const saved = localStorage.getItem(BOARDS_KEY);
@@ -423,7 +475,8 @@ function renderTableHead(){
     <th rowspan="2">TOTAL<br>KILL</th>
     <th colspan="${count}" class="chicken-head">🐔 CHICKEN DINNER ต่อแมตช์</th>
     <th rowspan="2">TOTAL<br>🐔</th>
-    <th rowspan="2"></th>
+    <th rowspan="2">ผู้เล่น</th>
+    <th rowspan="2">ทีม</th>
   `;
   head.appendChild(row1);
 
@@ -509,9 +562,10 @@ function render(){
         tr.appendChild(totalChickenTd);
       }
 
-      const toolsTd = document.createElement('td');
-      const toolsDiv = document.createElement('div');
-      toolsDiv.className = 'row-tools';
+      // Player-level tools column (add/remove player)
+      const playerToolsTd = document.createElement('td');
+      const playerToolsDiv = document.createElement('div');
+      playerToolsDiv.className = 'row-tools';
       const addBtn = document.createElement('button');
       addBtn.className = 'secondary'; addBtn.textContent = '+';
       addBtn.title = 'เพิ่มผู้เล่นในทีมนี้';
@@ -520,15 +574,21 @@ function render(){
       delBtn.className = 'danger'; delBtn.textContent = '−';
       delBtn.title = 'ลบผู้เล่นคนนี้';
       delBtn.onclick = ()=> removePlayer(tIdx, pIdx);
-      toolsDiv.appendChild(addBtn); toolsDiv.appendChild(delBtn);
+      playerToolsDiv.appendChild(addBtn); playerToolsDiv.appendChild(delBtn);
+      playerToolsTd.appendChild(playerToolsDiv);
+      tr.appendChild(playerToolsTd);
+
+      // Team-level tools column (delete whole team), merged across team's rows
       if(pIdx === 0){
+        const teamToolsTd = document.createElement('td');
+        teamToolsTd.className = 'team-tools-cell';
+        teamToolsTd.rowSpan = team.players.length;
         const delTeamBtn = document.createElement('button');
-        delTeamBtn.className = 'danger'; delTeamBtn.textContent = '🗑team';
+        delTeamBtn.className = 'danger'; delTeamBtn.textContent = 'ลบทีม';
         delTeamBtn.onclick = ()=> removeTeam(tIdx);
-        toolsDiv.appendChild(delTeamBtn);
+        teamToolsTd.appendChild(delTeamBtn);
+        tr.appendChild(teamToolsTd);
       }
-      toolsTd.appendChild(toolsDiv);
-      tr.appendChild(toolsTd);
 
       tbody.appendChild(tr);
     });
@@ -574,6 +634,7 @@ function renderStandings(){
   });
 }
 
+loadTheme();
 loadBoards();
 data = loadBoardData(activeBoard);
 render();
