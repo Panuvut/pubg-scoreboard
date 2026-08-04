@@ -196,6 +196,14 @@
     </table>
   </div>
 
+  <h2>🎯 Player Kill Leaderboard (เรียงตาม Kill รวมทุก Week)</h2>
+  <div style="overflow-x:auto;">
+    <table id="killLeaderboardTable">
+      <thead><tr><th>RANK</th><th>PLAYER</th><th>TEAM</th><th>TOTAL KILL</th></tr></thead>
+      <tbody id="killLeaderboardBody"></tbody>
+    </table>
+  </div>
+
   <div class="foot edit-ui">
     <span id="saveStatus" class="save-status"></span><br>
     ทำโดย: Panuvut Sornbutdee | ข้อมูล sync แบบ real-time ผ่าน Firebase — ทุกคนที่เปิดหน้านี้เห็นข้อมูลชุดเดียวกัน
@@ -402,6 +410,25 @@ function subscribeMeta(){
   });
 }
 
+function migrateLegacyStructure(d){
+  let migrated = false;
+  if(d.teams){
+    d.teams.forEach(team=>{
+      if(team.chickenWeeks && !team.placementWeeks){
+        team.placementWeeks = team.chickenWeeks.map(wk => ({
+          matches: (wk.matches || []).map(()=> null)
+        }));
+        delete team.chickenWeeks;
+        migrated = true;
+      }
+    });
+  }
+  if(d.killPoint === undefined){ d.killPoint = 1; migrated = true; }
+  if(!d.placementPoints){ d.placementPoints = {...PMGC_STANDARD}; migrated = true; }
+  if(!d.activityLog){ d.activityLog = []; migrated = true; }
+  return migrated;
+}
+
 function subscribeToBoard(name){
   if(unsubscribeBoard) unsubscribeBoard();
   undoStack = [];
@@ -410,11 +437,28 @@ function subscribeToBoard(name){
   unsubscribeBoard = onSnapshot(boardDoc(name), (snap)=>{
     if(snap.exists()){
       data = snap.data();
-      if(data.killPoint === undefined) data.killPoint = 1;
-      if(!data.placementPoints) data.placementPoints = {...PMGC_STANDARD};
-      if(!data.activityLog) data.activityLog = [];
+      const needsMigration = migrateLegacyStructure(data);
+      if(needsMigration && !snap.metadata.hasPendingWrites){
+        logAction('อัปเดตโครงสร้างข้อมูลอัตโนมัติ (chickenWeeks → placementWeeks)');
+        setDoc(boardDoc(name), data).catch(()=>{});
+      }
     } else {
       data = emptyBoardData();
+      // Ghost entry: name still listed in meta but the board doc is gone. Self-heal.
+      if(!snap.metadata.hasPendingWrites && boards.includes(name)){
+        getDoc(META_DOC).then(metaSnap=>{
+          const currentNames = (metaSnap.exists() && metaSnap.data().names) || [];
+          const cleaned = currentNames.filter(n => n !== name);
+          if(cleaned.length !== currentNames.length){
+            setDoc(META_DOC, { names: cleaned.length ? cleaned : ['Default'] }).then(()=>{
+              if(cleaned.length && cleaned[0] !== name){
+                activeBoard = cleaned[0];
+                subscribeToBoard(activeBoard);
+              }
+            }).catch(()=>{});
+          }
+        }).catch(()=>{});
+      }
     }
     setSyncStatus(snap.metadata.hasPendingWrites ? '⏳ กำลังบันทึก...' : '🟢 sync แล้ว');
     render();
@@ -455,11 +499,23 @@ window.deleteBoard = async function(){
   if(boards.length <= 1){ alert('ต้องมีทัวร์นาเมนต์อย่างน้อย 1 อัน'); return; }
   if(!confirm('ลบทัวร์นาเมนต์ "' + activeBoard + '" ทั้งหมดใช่หรือไม่? ลบแล้วกู้คืนไม่ได้')) return;
   const toDelete = activeBoard;
-  await deleteDoc(boardDoc(toDelete));
-  await updateDoc(META_DOC, { names: arrayRemove(toDelete) });
-  const remaining = boards.filter(b => b !== toDelete);
-  activeBoard = remaining[0] || 'Default';
-  subscribeToBoard(activeBoard);
+  try{
+    await deleteDoc(boardDoc(toDelete));
+    // Re-read meta fresh and overwrite the whole array (more reliable than arrayRemove
+    // if the stored name doesn't match byte-for-byte, e.g. stray whitespace).
+    const metaSnap = await getDoc(META_DOC);
+    const currentNames = (metaSnap.exists() && metaSnap.data().names) || boards;
+    const cleaned = currentNames.filter(n => n !== toDelete);
+    await setDoc(META_DOC, { names: cleaned.length ? cleaned : ['Default'] });
+    if(cleaned.length === 0){
+      await setDoc(boardDoc('Default'), defaultBoardData());
+    }
+    const remaining = cleaned.length ? cleaned : ['Default'];
+    activeBoard = remaining[0];
+    subscribeToBoard(activeBoard);
+  }catch(err){
+    alert('ลบไม่สำเร็จ: ' + err.message);
+  }
 };
 
 window.exportJSON = function(){
@@ -866,6 +922,38 @@ function renderStandings(){
       <td style="font-weight:700;color:var(--gold);">${r.score}</td>
       <td style="font-weight:700;color:var(--accent2);">${r.kills}</td>
       <td>🐔 ${r.chickens}</td>
+    `;
+    body.appendChild(tr);
+  });
+
+  renderKillLeaderboard();
+}
+
+function renderKillLeaderboard(){
+  const body = document.getElementById('killLeaderboardBody');
+  if(!body) return;
+  body.innerHTML = '';
+
+  const playerRows = [];
+  data.teams.forEach(team=>{
+    team.players.forEach(player=>{
+      playerRows.push({
+        name: player.name,
+        team: team.name,
+        kills: playerOverallKills(player)
+      });
+    });
+  });
+  playerRows.sort((a,b)=> b.kills - a.kills);
+
+  playerRows.forEach((r, idx)=>{
+    const tr = document.createElement('tr');
+    if(idx===0) tr.className = 'standing-row-1';
+    tr.innerHTML = `
+      <td>${idx+1}${idx===0 ? ' 🥇' : ''}</td>
+      <td style="font-weight:700;">${r.name}</td>
+      <td style="color:var(--muted);">${r.team}</td>
+      <td style="font-weight:700;color:var(--accent2);">${r.kills}</td>
     `;
     body.appendChild(tr);
   });
