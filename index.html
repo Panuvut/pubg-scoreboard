@@ -124,6 +124,56 @@
   .activity-panel{font-size:12px;color:var(--muted);max-height:110px;overflow-y:auto;}
   .activity-panel div{padding:2px 0;border-bottom:1px dashed var(--line);}
 
+  /* ---- Sticky header + sticky TEAM/PLAYER columns ---- */
+  #scoreTable thead th{ position:sticky; z-index:5; background:var(--header); }
+  #scoreTable thead tr:first-child th{ top:0; }
+  #scoreTable thead tr:last-child th{ top:2.5em; }
+  #scoreTable td.team-cell, #scoreTable thead tr:first-child th:nth-child(1){
+    position:sticky; left:0; z-index:2; width:78px; min-width:78px;
+  }
+  #scoreTable td.player-cell, #scoreTable thead tr:first-child th:nth-child(2){
+    position:sticky; left:78px; z-index:2; width:110px; min-width:110px;
+  }
+  #scoreTable thead tr:first-child th:nth-child(1),
+  #scoreTable thead tr:first-child th:nth-child(2){ z-index:6; }
+
+  /* ---- Duplicate placement warning ---- */
+  td.place-cell.dup-warning{
+    outline:2px dashed #ff4d4d;
+    outline-offset:-2px;
+    animation:dupPulse 1.2s ease-in-out infinite;
+  }
+  td.place-cell.dup-warning input.placement{border-color:#ff4d4d;}
+  @keyframes dupPulse{
+    0%,100%{ box-shadow:0 0 0 0 rgba(255,77,77,.5); }
+    50%{ box-shadow:0 0 0 4px rgba(255,77,77,.15); }
+  }
+
+  /* ---- Team color swatch ---- */
+  .team-cell-inner{display:flex;align-items:center;gap:4px;}
+  .team-cell-inner input[type=text],.team-cell-inner input:not([type]){flex:1;min-width:0;}
+  input.team-color-input{
+    width:18px;height:18px;padding:0;border:none;border-radius:4px;background:none;cursor:pointer;flex-shrink:0;
+  }
+
+  /* ---- Modal (replaces native alert/confirm/prompt) ---- */
+  .modal-overlay{
+    position:fixed; inset:0; background:rgba(0,0,0,.55);
+    display:none; align-items:center; justify-content:center; z-index:1000;
+  }
+  .modal-overlay.open{ display:flex; }
+  .modal-box{
+    background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    padding:20px 24px; min-width:280px; max-width:90vw;
+    box-shadow:0 10px 40px rgba(0,0,0,.5);
+  }
+  .modal-message{color:var(--text);font-size:14px;margin-bottom:14px;white-space:pre-wrap;line-height:1.5;}
+  .modal-input{
+    width:100%; padding:8px 10px; background:var(--input-bg); border:1px solid var(--input-border);
+    border-radius:6px; color:var(--text); font-size:14px; margin-bottom:14px;
+  }
+  .modal-actions{display:flex;gap:8px;justify-content:flex-end;}
+
   /* ---- Presentation mode ---- */
   body.presentation .edit-ui{display:none !important;}
   body.presentation h1{font-size:30px;}
@@ -223,6 +273,17 @@
     ทำโดย: Panuvut Sornbutdee | ข้อมูล sync แบบ real-time ผ่าน Firebase — ทุกคนที่เปิดหน้านี้เห็นข้อมูลชุดเดียวกัน
   </div>
 
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal-box">
+      <div class="modal-message" id="modalMessage"></div>
+      <input type="text" id="modalInput" class="modal-input" style="display:none;">
+      <div class="modal-actions">
+        <button class="secondary" id="modalCancelBtn" style="display:none;">ยกเลิก</button>
+        <button id="modalOkBtn">ตกลง</button>
+      </div>
+    </div>
+  </div>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
@@ -256,6 +317,50 @@ const SAVE_DEBOUNCE_MS = 900;
 
 function boardDoc(name){ return doc(db, 'boards', name); }
 
+// ---------------- Custom modal (replaces native alert/confirm/prompt) ----------------
+function openModal({message, showInput=false, inputValue='', showCancel=false}){
+  return new Promise(resolve=>{
+    const overlay = document.getElementById('modalOverlay');
+    const msgEl = document.getElementById('modalMessage');
+    const inputEl = document.getElementById('modalInput');
+    const okBtn = document.getElementById('modalOkBtn');
+    const cancelBtn = document.getElementById('modalCancelBtn');
+    msgEl.textContent = message;
+    inputEl.style.display = showInput ? 'block' : 'none';
+    inputEl.value = inputValue;
+    cancelBtn.style.display = showCancel ? 'inline-block' : 'none';
+    overlay.classList.add('open');
+    if(showInput) setTimeout(()=> inputEl.focus(), 50);
+
+    function cleanup(){
+      overlay.classList.remove('open');
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      inputEl.onkeydown = null;
+    }
+    okBtn.onclick = ()=>{
+      const val = showInput ? inputEl.value : true;
+      cleanup();
+      resolve(val);
+    };
+    cancelBtn.onclick = ()=>{
+      cleanup();
+      resolve(showInput ? null : false);
+    };
+    inputEl.onkeydown = (e)=>{
+      if(e.key === 'Enter'){ okBtn.click(); }
+      if(e.key === 'Escape'){ cancelBtn.click(); }
+    };
+  });
+}
+function showAlert(message){ return openModal({message, showCancel:false}); }
+function showConfirm(message){ return openModal({message, showCancel:true}); }
+function showPrompt(message, defaultValue=''){ return openModal({message, showInput:true, inputValue:defaultValue, showCancel:true}); }
+
+// ---------------- Team colors ----------------
+const TEAM_COLORS = ['#4ea1f2','#f2704e','#4ecf6b','#c14ef2','#f2c14e','#4ef2e0','#f24e88','#8a4ef2'];
+function colorForIndex(idx){ return TEAM_COLORS[idx % TEAM_COLORS.length]; }
+
 // ---- Firestore-safe data helpers (no arrays-of-arrays) ----
 function emptyKills(n){ return { kills: Array.from({length:n}, ()=> 0) }; }
 function emptyPlacements(n){ return { matches: Array.from({length:n}, ()=> null) }; }
@@ -263,9 +368,10 @@ function emptyPlacements(n){ return { matches: Array.from({length:n}, ()=> null)
 function newPlayer(name, matchCounts){
   return { name, weeks: matchCounts.map(c => emptyKills(c)) };
 }
-function newTeam(name, playerNames, matchCounts){
+function newTeam(name, playerNames, matchCounts, color){
   return {
     name,
+    color: color || colorForIndex(0),
     placementWeeks: matchCounts.map(c => emptyPlacements(c)),
     players: playerNames.map(n => newPlayer(n, matchCounts))
   };
@@ -280,10 +386,10 @@ function defaultBoardData(){
     placementPoints: {...PMGC_STANDARD},
     activityLog: [],
     teams: [
-      newTeam('A', ['Yamishiro','RTMellowYellow'], mc),
-      newTeam('B', ['Soup14970','Takli-Killer'], mc),
-      newTeam('C', ['Natta_Earths'], mc),
-      newTeam('D', ['NeipectZ'], mc)
+      newTeam('A', ['Yamishiro','RTMellowYellow'], mc, colorForIndex(0)),
+      newTeam('B', ['Soup14970','Takli-Killer'], mc, colorForIndex(1)),
+      newTeam('C', ['Natta_Earths'], mc, colorForIndex(2)),
+      newTeam('D', ['NeipectZ'], mc, colorForIndex(3))
     ]
   };
 }
@@ -346,7 +452,7 @@ async function flushSave(){
     await setDoc(boardDoc(activeBoard), data);
     flashSaved();
   }catch(err){
-    alert('บันทึกไม่สำเร็จ: ' + err.message);
+    showAlert('บันทึกไม่สำเร็จ: ' + err.message);
   }
 }
 window.saveData = function(){ flushSave(); }; // manual button = save immediately
@@ -427,12 +533,16 @@ function subscribeMeta(){
 function migrateLegacyStructure(d){
   let migrated = false;
   if(d.teams){
-    d.teams.forEach(team=>{
+    d.teams.forEach((team, idx)=>{
       if(team.chickenWeeks && !team.placementWeeks){
         team.placementWeeks = team.chickenWeeks.map(wk => ({
           matches: (wk.matches || []).map(()=> null)
         }));
         delete team.chickenWeeks;
+        migrated = true;
+      }
+      if(!team.color){
+        team.color = colorForIndex(idx);
         migrated = true;
       }
     });
@@ -487,9 +597,9 @@ window.switchBoard = function(name){
 };
 
 window.newBoard = async function(){
-  const name = prompt('ตั้งชื่อทัวร์นาเมนต์ใหม่:');
+  const name = await showPrompt('ตั้งชื่อทัวร์นาเมนต์ใหม่:');
   if(!name) return;
-  if(boards.includes(name)){ alert('มีชื่อนี้อยู่แล้ว'); return; }
+  if(boards.includes(name)){ await showAlert('มีชื่อนี้อยู่แล้ว'); return; }
   await setDoc(boardDoc(name), emptyBoardData());
   await updateDoc(META_DOC, { names: arrayUnion(name) });
   activeBoard = name;
@@ -497,21 +607,36 @@ window.newBoard = async function(){
 };
 
 window.renameBoard = async function(){
-  const name = prompt('เปลี่ยนชื่อทัวร์นาเมนต์ "' + activeBoard + '" เป็น:', activeBoard);
+  const name = await showPrompt('เปลี่ยนชื่อทัวร์นาเมนต์ "' + activeBoard + '" เป็น:', activeBoard);
   if(!name || name === activeBoard) return;
-  if(boards.includes(name)){ alert('มีชื่อนี้อยู่แล้ว'); return; }
+  if(boards.includes(name)){ await showAlert('มีชื่อนี้อยู่แล้ว'); return; }
+  const oldName = activeBoard;
   const currentData = data;
-  await setDoc(boardDoc(name), currentData);
-  await deleteDoc(boardDoc(activeBoard));
-  await updateDoc(META_DOC, { names: arrayUnion(name) });
-  await updateDoc(META_DOC, { names: arrayRemove(activeBoard) });
-  activeBoard = name;
-  subscribeToBoard(name);
+  try{
+    // 1) Create the new doc first (old one stays untouched so nothing is lost if a later step fails)
+    await setDoc(boardDoc(name), currentData);
+
+    // 2) Update the board list atomically: read fresh, swap old->new, write once
+    const metaSnap = await getDoc(META_DOC);
+    const currentNames = (metaSnap.exists() && metaSnap.data().names) || boards;
+    const updatedNames = currentNames.filter(n => n !== oldName);
+    if(!updatedNames.includes(name)) updatedNames.push(name);
+    await setDoc(META_DOC, { names: updatedNames });
+
+    // 3) Only now delete the old doc, since the new one + list are confirmed
+    await deleteDoc(boardDoc(oldName));
+
+    activeBoard = name;
+    subscribeToBoard(name);
+  }catch(err){
+    await showAlert('เปลี่ยนชื่อไม่สำเร็จ: ' + err.message + '\n(ทัวร์นาเมนต์เดิม "' + oldName + '" ยังอยู่ปลอดภัย)');
+  }
 };
 
 window.deleteBoard = async function(){
-  if(boards.length <= 1){ alert('ต้องมีทัวร์นาเมนต์อย่างน้อย 1 อัน'); return; }
-  if(!confirm('ลบทัวร์นาเมนต์ "' + activeBoard + '" ทั้งหมดใช่หรือไม่? ลบแล้วกู้คืนไม่ได้')) return;
+  if(boards.length <= 1){ await showAlert('ต้องมีทัวร์นาเมนต์อย่างน้อย 1 อัน'); return; }
+  const ok = await showConfirm('ลบทัวร์นาเมนต์ "' + activeBoard + '" ทั้งหมดใช่หรือไม่? ลบแล้วกู้คืนไม่ได้');
+  if(!ok) return;
   const toDelete = activeBoard;
   try{
     await deleteDoc(boardDoc(toDelete));
@@ -528,7 +653,7 @@ window.deleteBoard = async function(){
     activeBoard = remaining[0];
     subscribeToBoard(activeBoard);
   }catch(err){
-    alert('ลบไม่สำเร็จ: ' + err.message);
+    await showAlert('ลบไม่สำเร็จ: ' + err.message);
   }
 };
 
@@ -559,9 +684,9 @@ window.importJSON = function(event){
       await updateDoc(META_DOC, { names: arrayUnion(finalName) });
       activeBoard = finalName;
       subscribeToBoard(finalName);
-      alert('นำเข้าเป็นทัวร์นาเมนต์ "' + finalName + '" สำเร็จ');
+      await showAlert('นำเข้าเป็นทัวร์นาเมนต์ "' + finalName + '" สำเร็จ');
     }catch(err){
-      alert('ไฟล์ไม่ถูกต้อง: ' + err.message);
+      await showAlert('ไฟล์ไม่ถูกต้อง: ' + err.message);
     }
     event.target.value = '';
   };
@@ -569,7 +694,8 @@ window.importJSON = function(event){
 };
 
 window.resetData = async function(){
-  if(!confirm('ล้างข้อมูลทั้งหมดของทัวร์นาเมนต์ "' + activeBoard + '" ใช่หรือไม่?')) return;
+  const ok = await showConfirm('ล้างข้อมูลทั้งหมดของทัวร์นาเมนต์ "' + activeBoard + '" ใช่หรือไม่?');
+  if(!ok) return;
   pushUndoSnapshot();
   data = emptyBoardData();
   logAction('ล้างข้อมูลทัวร์นาเมนต์ทั้งหมด');
@@ -626,6 +752,34 @@ function currentMatchCount(){
   return data.matchCounts[data.currentWeek] || DEFAULT_MATCH_COUNT;
 }
 
+// ---------------- Duplicate placement detection ----------------
+function computeDuplicatePlacements(weekIdx){
+  const count = data.matchCounts[weekIdx] || DEFAULT_MATCH_COUNT;
+  const tally = Array.from({length: count}, ()=> ({}));
+  data.teams.forEach(team=>{
+    const wk = team.placementWeeks[weekIdx];
+    if(!wk) return;
+    wk.matches.forEach((v, mIdx)=>{
+      if(v === null || v === undefined || v === '') return;
+      tally[mIdx][v] = (tally[mIdx][v]||0) + 1;
+    });
+  });
+  return tally.map(obj => new Set(Object.keys(obj).filter(k => obj[k] > 1).map(Number)));
+}
+function updateDuplicateWarnings(){
+  const dupSets = computeDuplicatePlacements(data.currentWeek);
+  document.querySelectorAll('.place-cell').forEach(cell=>{
+    const mIdx = Number(cell.dataset.matchIdx);
+    const tIdx = Number(cell.dataset.teamIdx);
+    const team = data.teams[tIdx];
+    const val = team && team.placementWeeks[data.currentWeek] ? team.placementWeeks[data.currentWeek].matches[mIdx] : null;
+    const isDup = val !== null && val !== undefined && dupSets[mIdx] && dupSets[mIdx].has(Number(val));
+    cell.classList.toggle('dup-warning', !!isDup);
+    const input = cell.querySelector('input.placement');
+    if(input) input.title = isDup ? 'อันดับนี้ซ้ำกับทีมอื่นในแมตช์เดียวกัน — เช็คอีกที' : '';
+  });
+}
+
 // ---------------- Structural edits ----------------
 function addWeek(){
   pushUndoSnapshot();
@@ -673,7 +827,7 @@ function removeMatch(){
 window.addTeam = function(){
   pushUndoSnapshot();
   const nextLetter = String.fromCharCode(65 + data.teams.length);
-  const team = newTeam(nextLetter, ['New Player'], data.matchCounts);
+  const team = newTeam(nextLetter, ['New Player'], data.matchCounts, colorForIndex(data.teams.length));
   data.teams.push(team);
   logAction('เพิ่มทีม ' + nextLetter);
   render();
@@ -696,8 +850,9 @@ function removePlayer(teamIdx, playerIdx){
   render();
   scheduleSave();
 }
-function removeTeam(teamIdx){
-  if(!confirm('ลบทีมนี้ทั้งหมดใช่หรือไม่?')) return;
+async function removeTeam(teamIdx){
+  const ok = await showConfirm('ลบทีมนี้ทั้งหมดใช่หรือไม่?');
+  if(!ok) return;
   pushUndoSnapshot();
   const teamName = data.teams[teamIdx].name;
   data.teams.splice(teamIdx,1);
@@ -804,11 +959,30 @@ function render(){
         const teamTd = document.createElement('td');
         teamTd.className = 'team-cell';
         teamTd.rowSpan = team.players.length;
+        teamTd.style.borderLeft = '4px solid ' + (team.color || colorForIndex(tIdx));
+
+        const inner = document.createElement('div');
+        inner.className = 'team-cell-inner';
+
         const teamInput = document.createElement('input');
         teamInput.value = team.name;
         teamInput.oninput = (e)=>{ team.name = e.target.value; };
         teamInput.onblur = ()=>{ scheduleSave(); renderStandings(); };
-        teamTd.appendChild(teamInput);
+
+        const colorInput = document.createElement('input');
+        colorInput.type = 'color';
+        colorInput.className = 'team-color-input';
+        colorInput.value = team.color || colorForIndex(tIdx);
+        colorInput.title = 'สีประจำทีม';
+        colorInput.oninput = (e)=>{
+          team.color = e.target.value;
+          teamTd.style.borderLeft = '4px solid ' + team.color;
+        };
+        colorInput.onchange = ()=> scheduleSave();
+
+        inner.appendChild(teamInput);
+        inner.appendChild(colorInput);
+        teamTd.appendChild(inner);
         tr.appendChild(teamTd);
       }
 
@@ -846,6 +1020,8 @@ function render(){
           const placeTd = document.createElement('td');
           placeTd.className = 'place-cell' + rankClass;
           placeTd.rowSpan = team.players.length;
+          placeTd.dataset.teamIdx = tIdx;
+          placeTd.dataset.matchIdx = mIdx;
           const placeInput = document.createElement('input');
           placeInput.type = 'number';
           placeInput.min = '1'; placeInput.max = '16';
@@ -904,6 +1080,7 @@ function render(){
     });
   });
 
+  updateDuplicateWarnings();
   renderStandings();
 }
 
@@ -918,6 +1095,7 @@ function updateScores(){
   document.querySelectorAll('.team-total-score').forEach((cell, idx)=>{
     cell.textContent = teamWeekScore(data.teams[idx], data.currentWeek);
   });
+  updateDuplicateWarnings();
   renderStandings();
 }
 
