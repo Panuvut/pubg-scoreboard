@@ -450,8 +450,10 @@ async function flushSave(){
   if(saveTimer){ clearTimeout(saveTimer); saveTimer = null; }
   try{
     await setDoc(boardDoc(activeBoard), data);
+    setSyncStatus('🟢 sync แล้ว');
     flashSaved();
   }catch(err){
+    setSyncStatus('⚠️ บันทึกไม่สำเร็จ');
     showAlert('บันทึกไม่สำเร็จ: ' + err.message);
   }
 }
