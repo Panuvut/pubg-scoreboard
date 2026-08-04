@@ -92,6 +92,16 @@
     box-shadow:inset 0 0 0 2px var(--gold), 0 0 10px rgba(242,193,78,.6);
   }
   td.place-cell.won input.placement{background:#0f1115;color:#fff;font-weight:700;border-color:#0f1115;}
+  td.place-cell.silver{
+    background:#c0c0c0;
+    box-shadow:inset 0 0 0 2px #c0c0c0, 0 0 10px rgba(192,192,192,.6);
+  }
+  td.place-cell.silver input.placement{background:#0f1115;color:#fff;font-weight:700;border-color:#0f1115;}
+  td.place-cell.bronze{
+    background:#cd7f32;
+    box-shadow:inset 0 0 0 2px #cd7f32, 0 0 10px rgba(205,127,50,.6);
+  }
+  td.place-cell.bronze input.placement{background:#0f1115;color:#fff;font-weight:700;border-color:#0f1115;}
   tr.team-won-row td.team-cell{ box-shadow:inset 3px 0 0 var(--gold); }
   td.total-kill-cell{font-weight:700;color:var(--accent2);background:var(--team-cell-bg);}
   td.total-score-cell{font-weight:700;color:var(--gold);background:var(--place-cell-bg);font-size:16px;}
@@ -101,6 +111,10 @@
 
   .standing-row-1{background:rgba(242,193,78,0.15);}
   .standing-row-1 td:first-child{color:var(--gold);font-weight:800;}
+  .standing-row-2{background:rgba(192,192,192,0.15);}
+  .standing-row-2 td:first-child{color:#c0c0c0;font-weight:800;}
+  .standing-row-3{background:rgba(205,127,50,0.15);}
+  .standing-row-3 td:first-child{color:#cd7f32;font-weight:800;}
 
   .foot{margin-top:16px;color:var(--muted);font-size:12px;}
   .save-status{color:#3fa34d;font-size:12px;}
@@ -137,7 +151,7 @@
   <h1>
     <span>🏆 PUBG TOURNAMENT SCOREBOARD</span>
     <span class="sync-status" id="syncStatus">🔄 กำลังเชื่อมต่อ...</span>
-    <button class="mode-toggle edit-ui" id="presentToggleBtn" onclick="togglePresentation()">🎥 Presentation</button>
+    <button class="mode-toggle" id="presentToggleBtn" onclick="togglePresentation()">🎥 Presentation</button>
     <button class="theme-toggle" id="themeToggleBtn" onclick="toggleTheme()">🌙 Dark</button>
   </h1>
   <div class="sub">คะแนนตาม Placement (มาตรฐาน PMGC) + Kill Point — 🐔 ไฮไลต์ทันทีที่กรอกอันดับ 1 — Sync real-time ผ่าน Firebase</div>
@@ -827,9 +841,10 @@ function render(){
 
       if(pIdx === 0){
         placeWk.matches.forEach((placeVal, mIdx)=>{
-          const isWon = Number(placeVal) === 1;
+          const rankNum = Number(placeVal);
+          const rankClass = rankNum === 1 ? ' won' : rankNum === 2 ? ' silver' : rankNum === 3 ? ' bronze' : '';
           const placeTd = document.createElement('td');
-          placeTd.className = 'place-cell' + (isWon ? ' won' : '');
+          placeTd.className = 'place-cell' + rankClass;
           placeTd.rowSpan = team.players.length;
           const placeInput = document.createElement('input');
           placeInput.type = 'number';
@@ -840,7 +855,10 @@ function render(){
           placeInput.oninput = (e)=>{
             const v = e.target.value ? Number(e.target.value) : null;
             placeWk.matches[mIdx] = v;
-            placeTd.classList.toggle('won', Number(v) === 1);
+            placeTd.classList.remove('won','silver','bronze');
+            if(v === 1) placeTd.classList.add('won');
+            else if(v === 2) placeTd.classList.add('silver');
+            else if(v === 3) placeTd.classList.add('bronze');
             updateScores();
           };
           placeInput.onblur = ()=> scheduleSave();
@@ -915,9 +933,11 @@ function renderStandings(){
 
   rows.forEach((r, idx)=>{
     const tr = document.createElement('tr');
-    if(idx===0) tr.className = 'standing-row-1';
+    const rankClass = idx===0 ? 'standing-row-1' : idx===1 ? 'standing-row-2' : idx===2 ? 'standing-row-3' : '';
+    if(rankClass) tr.className = rankClass;
+    const medal = idx===0 ? ' 🥇' : idx===1 ? ' 🥈' : idx===2 ? ' 🥉' : '';
     tr.innerHTML = `
-      <td>${idx+1}${idx===0 ? ' 🥇' : ''}</td>
+      <td>${idx+1}${medal}</td>
       <td style="font-weight:700;">${r.team.name}</td>
       <td style="font-weight:700;color:var(--gold);">${r.score}</td>
       <td style="font-weight:700;color:var(--accent2);">${r.kills}</td>
@@ -948,9 +968,11 @@ function renderKillLeaderboard(){
 
   playerRows.forEach((r, idx)=>{
     const tr = document.createElement('tr');
-    if(idx===0) tr.className = 'standing-row-1';
+    const rankClass = idx===0 ? 'standing-row-1' : idx===1 ? 'standing-row-2' : idx===2 ? 'standing-row-3' : '';
+    if(rankClass) tr.className = rankClass;
+    const medal = idx===0 ? ' 🥇' : idx===1 ? ' 🥈' : idx===2 ? ' 🥉' : '';
     tr.innerHTML = `
-      <td>${idx+1}${idx===0 ? ' 🥇' : ''}</td>
+      <td>${idx+1}${medal}</td>
       <td style="font-weight:700;">${r.name}</td>
       <td style="color:var(--muted);">${r.team}</td>
       <td style="font-weight:700;color:var(--accent2);">${r.kills}</td>
